@@ -1,15 +1,33 @@
+mod error;
 mod ttt_enums;
 
+pub use error::TicTacToeError;
 pub use ttt_enums::player2piece;
 pub use ttt_enums::Player;
 pub use ttt_enums::PlayerPiece;
 
 use ansi_term::Color::RGB;
 
+/// Represents a Tic Tac Toe game state.
+///
+/// The board is represented as a 9-element array indexed as follows:
+/// ```text
+/// 0 | 1 | 2
+/// ---------
+/// 3 | 4 | 5
+/// ---------
+/// 6 | 7 | 8
+/// ```
 #[derive(Debug)]
 pub struct TicTacToe {
     board: [PlayerPiece; 9],
     playing: Player,
+}
+
+impl Default for TicTacToe {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl TicTacToe {
@@ -26,6 +44,8 @@ impl TicTacToe {
         [6, 4, 2], // diags
     ];
 
+    /// Creates a new Tic Tac Toe game with an empty board.
+    /// Player X always starts first.
     pub fn new() -> TicTacToe {
         let initial_board = [PlayerPiece::Empty; 9];
         TicTacToe {
@@ -34,14 +54,18 @@ impl TicTacToe {
         }
     }
 
+    /// Creates a new Tic Tac Toe game with a specific board state and current player.
+    /// This is useful for testing and AI simulations.
     pub fn new_with(board: [PlayerPiece; 9], playing: Player) -> TicTacToe {
         TicTacToe { board, playing }
     }
 
+    /// Returns the player whose turn it is to play.
     pub fn get_playing(&self) -> Player {
         self.playing
     }
 
+    /// Returns a reference to the current board state.
     pub fn get_board(&self) -> &[PlayerPiece; 9] {
         &self.board
     }
@@ -68,6 +92,8 @@ impl TicTacToe {
         println!("|");
     }
 
+    /// Prints the current board state to stdout.
+    /// Empty squares show their index number, occupied squares show the player's piece.
     pub fn print_board(&self) {
         println!(" --- --- --- ");
         self.print_row(0..3, None);
@@ -78,6 +104,7 @@ impl TicTacToe {
         println!(" --- --- --- ");
     }
 
+    /// Prints the board with the winning line highlighted in red.
     pub fn print_board_win(&self, line: &[usize; 3]) {
         println!(" --- --- --- ");
         self.print_row(0..3, Some(line));
@@ -88,6 +115,8 @@ impl TicTacToe {
         println!(" --- --- --- ");
     }
 
+    /// Returns the player who is NOT currently playing.
+    /// Used to determine who made the last move.
     pub fn get_other_player(&self) -> Player {
         match self.playing {
             Player::X => Player::O,
@@ -99,14 +128,25 @@ impl TicTacToe {
         self.playing = self.get_other_player();
     }
 
-    pub fn play_at(&mut self, index: usize) -> Result<(), &str> {
+    /// Attempts to place the current player's piece at the specified index.
+    ///
+    /// # Arguments
+    /// * `index` - Board position (0-8) where the piece should be placed
+    ///
+    /// # Returns
+    /// * `Ok(())` if the move was successful
+    /// * `Err(TicTacToeError)` if the index is out of bounds or the square is occupied
+    ///
+    /// # Side Effects
+    /// If successful, switches to the other player's turn.
+    pub fn play_at(&mut self, index: usize) -> Result<(), TicTacToeError> {
         if index >= 9 {
-            return Err("The index should be between 0 and 8 inclusive");
+            return Err(TicTacToeError::IndexOutOfBounds(index));
         }
 
         match self.board[index] {
             PlayerPiece::Empty => self.board[index] = player2piece(&self.playing),
-            _ => return Err("There is already a piece at that index"),
+            _ => return Err(TicTacToeError::SquareOccupied(index)),
         }
 
         self.flip_playing();
@@ -114,6 +154,13 @@ impl TicTacToe {
         Ok(())
     }
 
+    /// Checks if there is a winning line on the board.
+    ///
+    /// # Returns
+    /// * `Some(&[usize; 3])` - The indices of the winning line if found
+    /// * `None` - If there is no winner yet
+    ///
+    /// Note: This checks if the player who just moved (not the current player) has won.
     pub fn check_win(&self) -> Option<&[usize; 3]> {
         // we only have to check if the player that played last
         // made a 3 in a row
@@ -126,6 +173,7 @@ impl TicTacToe {
         })
     }
 
+    /// Returns true if there are any empty squares remaining on the board.
     pub fn has_empty_squares(&self) -> bool {
         self.board.contains(&PlayerPiece::Empty)
     }

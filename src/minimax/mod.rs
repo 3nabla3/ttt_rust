@@ -8,32 +8,91 @@ mod child_gen;
 use child_gen::generate_children;
 use rand::seq::SliceRandom;
 
-pub struct Node {
+/// Difficulty level for the AI
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub enum Difficulty {
+    /// Makes random valid moves
+    Easy,
+    /// Uses minimax with limited depth (depth 3)
+    Medium,
+    /// Uses full minimax with alpha-beta pruning
+    Hard,
+}
+
+struct Node {
     ttt: TicTacToe,
 }
 
 impl Node {
-    pub fn new(ttt: TicTacToe) -> Node {
+    fn new(ttt: TicTacToe) -> Node {
         Node { ttt }
     }
 }
 
+/// AI player using the minimax algorithm with alpha-beta pruning.
+///
+/// The minimax algorithm explores all possible game states to find the optimal move.
+/// Different difficulty levels are achieved by:
+/// - Easy: Random moves
+/// - Medium: Limited search depth
+/// - Hard: Full minimax search (unbeatable)
 pub struct Minimax {
     playing: Player,
+    difficulty: Difficulty,
 }
 
 impl Minimax {
     const DAMP_FACTOR: f32 = 0.99;
 
+    /// Creates a new Minimax AI with Hard difficulty.
     pub fn new(playing: Player) -> Minimax {
-        Minimax { playing }
+        Minimax {
+            playing,
+            difficulty: Difficulty::Hard,
+        }
     }
 
+    /// Creates a new Minimax AI with the specified difficulty level.
+    pub fn new_with_difficulty(playing: Player, difficulty: Difficulty) -> Minimax {
+        Minimax { playing, difficulty }
+    }
+
+    /// Returns which player this AI is controlling.
     pub fn get_playing(&self) -> Player {
         self.playing
     }
 
+    /// Returns the difficulty level of this AI.
+    pub fn get_difficulty(&self) -> Difficulty {
+        self.difficulty
+    }
+
+    /// Determines the best move for the current board state based on the AI's difficulty level.
+    ///
+    /// # Arguments
+    /// * `ttt` - The current game state
+    ///
+    /// # Returns
+    /// The index (0-8) of the best move to make
     pub fn get_move(&self, ttt: &TicTacToe) -> usize {
+        match self.difficulty {
+            Difficulty::Easy => self.get_random_move(ttt),
+            Difficulty::Medium => self.get_minimax_move(ttt, Some(3)),
+            Difficulty::Hard => self.get_minimax_move(ttt, None),
+        }
+    }
+
+    fn get_random_move(&self, ttt: &TicTacToe) -> usize {
+        let mut valid_moves = Vec::new();
+        for (delta, _) in generate_children(ttt) {
+            valid_moves.push(delta);
+        }
+        *valid_moves
+            .choose(&mut rand::thread_rng())
+            .expect("No valid moves available")
+    }
+
+    fn get_minimax_move(&self, ttt: &TicTacToe, max_depth: Option<usize>) -> usize {
         let mut best_score: Option<i32> = None;
         let mut best_indices: Vec<usize> = Vec::new();
 
@@ -41,7 +100,7 @@ impl Minimax {
 
         for (delta, child) in generate_children(ttt) {
             let mut node = Node::new(child);
-            let score = Self::get_node_score(&mut node, !maximizing);
+            let score = Self::get_node_score_with_depth(&mut node, !maximizing, max_depth, 0);
 
             match best_score {
                 Some(bs) => {
@@ -67,6 +126,15 @@ impl Minimax {
 
     fn get_node_score(node: &mut Node, maximizing: bool) -> i32 {
         Self::minimax(node, i32::MIN, i32::MAX, maximizing)
+    }
+
+    fn get_node_score_with_depth(
+        node: &mut Node,
+        maximizing: bool,
+        max_depth: Option<usize>,
+        current_depth: usize,
+    ) -> i32 {
+        Self::minimax_with_depth(node, i32::MIN, i32::MAX, maximizing, max_depth, current_depth)
     }
 
     fn static_analysis(ttt: &TicTacToe) -> i32 {
@@ -106,6 +174,55 @@ impl Minimax {
 
         (best_val as f32 * Self::DAMP_FACTOR) as i32
     }
+
+    fn minimax_with_depth(
+        node: &Node,
+        mut alpha: i32,
+        mut beta: i32,
+        maximizing: bool,
+        max_depth: Option<usize>,
+        current_depth: usize,
+    ) -> i32 {
+        if node.ttt.check_win().is_some() {
+            return Self::static_analysis(&node.ttt);
+        } else if !node.ttt.has_empty_squares() {
+            return 0;
+        } else if let Some(max_d) = max_depth {
+            if current_depth >= max_d {
+                return 0; // Return neutral score at max depth
+            }
+        }
+
+        let mut best_val = if maximizing { i32::MIN } else { i32::MAX };
+
+        for (_delta, child) in generate_children(&node.ttt) {
+            let child_node = Node::new(child);
+            let val = Self::minimax_with_depth(
+                &child_node,
+                alpha,
+                beta,
+                !maximizing,
+                max_depth,
+                current_depth + 1,
+            );
+
+            if maximizing {
+                best_val = cmp::max(best_val, val);
+                alpha = cmp::max(alpha, best_val);
+                if best_val > beta {
+                    break;
+                }
+            } else {
+                best_val = cmp::min(best_val, val);
+                beta = cmp::min(beta, best_val);
+                if best_val < alpha {
+                    break;
+                }
+            }
+        }
+
+        (best_val as f32 * Self::DAMP_FACTOR) as i32
+    }
 }
 
 #[cfg(test)]
@@ -114,7 +231,7 @@ mod tests {
     use crate::ttt::*;
 
     fn mm_get_move(ttt: &TicTacToe) -> usize {
-        let mm = Minimax::new(ttt.get_playing());
+        let mm = Minimax::new_with_difficulty(ttt.get_playing(), Difficulty::Hard);
         mm.get_move(ttt)
     }
 
