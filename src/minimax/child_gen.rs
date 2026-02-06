@@ -1,6 +1,6 @@
 use crate::ttt::player2piece;
 use crate::ttt::PlayerPiece;
-use crate::TicTacToe;
+use crate::ttt::TicTacToe;
 
 pub struct ChildGen<'a> {
     ttt: &'a TicTacToe,
